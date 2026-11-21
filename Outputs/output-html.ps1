@@ -117,12 +117,12 @@ class html : ORCAOutput
 
         <script src='https://code.jquery.com/jquery-3.3.1.slim.min.js' integrity='sha384-q8i/X+965DzO0rT7abK41JStQIAqVgRVzpbzo5smXKp4YfRvH+8abtTE1Pi6jizo' crossorigin='anonymous'></script>
         
-        <link rel='stylesheet' href='https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.11.2/css/all.min.css' crossorigin='anonymous'>
-        <script src='https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.11.2/js/all.js'></script>
+        <link rel='stylesheet' href='https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.11.2/css/all.min.css' integrity='sha384-KA6wR/X5RY4zFAHpv/CnoG2UW1uogYfdnP67Uv7eULvTveboZJg0qUpmJZb5VqzN' crossorigin='anonymous'>
+        <script src='https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.11.2/js/all.js' integrity='sha384-HLQE0seKUbwMhISlWaz8332Qg5JRRxy6HkzymHFYT4d3SCEU4+sV9ec+uhEQKPCS' crossorigin='anonymous'></script>
 
-        <script src='https://cdn.jsdelivr.net/npm/chart.js'></script>
-        <script src='https://cdn.jsdelivr.net/npm/moment@2.27.0'></script>
-        <script src='https://cdn.jsdelivr.net/npm/chartjs-adapter-moment@0.1.1'></script>
+        <script src='https://cdn.jsdelivr.net/npm/chart.js@4.6.1/dist/chart.umd.min.js' integrity='sha384-Emf5ZVIUiarAdhkgtqK+5/Z5qIvM6QoVrS+qAVtfyZVuD5lIHrac0me485+Antp0' crossorigin='anonymous'></script>
+        <script src='https://cdn.jsdelivr.net/npm/moment@2.27.0/min/moment.min.js' integrity='sha384-2B/wBCdjAUU/YBoPNyeMGxfXWhtxcQaDnAg02ilzQ6Y2Zqq9XalRKILiKDNj75ow' crossorigin='anonymous'></script>
+        <script src='https://cdn.jsdelivr.net/npm/chartjs-adapter-moment@0.1.1/dist/chartjs-adapter-moment.min.js' integrity='sha384-6UnKNJH54wbUPT5gmb/LwfUhVC1HOY0rhT8pzkd8HckDGBPuCw6dc4NhIgEf5Tjo' crossorigin='anonymous'></script>
         
         <style>
         .table-borderless td,
