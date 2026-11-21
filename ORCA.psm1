@@ -814,11 +814,12 @@ Function Get-ORCAReport
             Only use this param when connecting to organizations that you have access to.
 
         .PARAMETER  ExchangeEnvironmentName
-        This will generate MCCA report for Security & Compliance Center PowerShell in a Microsoft 365 DoD organization or Microsoft GCC High organization
-         O365USGovDoD
-           This will generate MCCA report for Security & Compliance Center PowerShell in a Microsoft 365 DoD organization.
-         O365USGovGCCHigh
-           This will generate MCCA report for Security & Compliance Center PowerShell in a Microsoft GCC High organization.
+            The Exchange Online environment to connect to. The value is passed to Connect-ExchangeOnline -ExchangeEnvironmentName.
+            Default is O365Default (Microsoft 365 commercial and GCC). Other accepted values:
+             O365USGovDoD      - Microsoft 365 DoD
+             O365USGovGCCHigh  - Microsoft 365 GCC High
+             O365GermanyCloud  - Microsoft Cloud Germany
+             O365China         - Microsoft 365 operated by 21Vianet
 
         .PARAMETER NoSurvey
             We need your input in to ORCA, but we appreciate that you may not have the time or desire to provide it. We've added this flag in here so that you
@@ -1387,6 +1388,10 @@ Function Invoke-ORCA
 
             Only use this param when connecting to organizations that you have access to.
 
+        .PARAMETER ExchangeEnvironmentName
+            The Exchange Online environment to connect to, passed to Connect-ExchangeOnline -ExchangeEnvironmentName.
+            Accepts the same values as Get-ORCAReport: O365Default (default), O365USGovDoD, O365USGovGCCHigh, O365GermanyCloud, O365China.
+
         .PARAMETER AssessmentLevel
             (Alpha) Level to assess at. By default this is Standard, but can be set to Strict. It is not recommended at this stage to adjust this as this
             is still being developed.
@@ -1418,7 +1423,7 @@ Function Invoke-ORCA
         [Boolean]$SCC=$True,
         [String[]]$AlternateDNS,
         [String]$DelegatedOrganization=$null,
-        [string][validateset('O365Default', 'O365USGovDoD', 'O365USGovGCCHigh')] $ExchangeEnvironmentName="O365Default",
+        [string][validateset('O365Default', 'O365USGovDoD', 'O365USGovGCCHigh','O365GermanyCloud','O365China')] $ExchangeEnvironmentName="O365Default",
         [ORCAConfigLevel]$AssessmentLevel=[ORCAConfigLevel]::Standard,
         $Output,
         $OutputOptions,
