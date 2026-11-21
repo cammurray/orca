@@ -88,6 +88,24 @@ To run ORCA without the optional requests:
 
 `Get-ORCAReport -NoVersionCheck -NoTelemetry -NoExecutionCheck`
 
+## How do I run ORCA in Bleu (French sovereign cloud)?
+
+Use ExchangeOnlineManagement 3.11.1 or later, which knows the `O365Bleu` environment, then run:
+
+`Get-ORCAReport -ExchangeEnvironmentName O365Bleu`
+
+In this environment ORCA makes no request outside of the sovereign cloud by default:
+
+* no telemetry, no `aka.ms` request and no PowerShell Gallery version check (re-enable with `-NoTelemetry:$false`, `-NoExecutionCheck:$false` or `-NoVersionCheck:$false`);
+* the HTML report embeds its third-party libraries (`-EmbedAssets:$false` to load them from CDNs instead);
+* Security & Compliance checks are skipped unless you pass its endpoint with `-SCCConnectionUri`, as there is no built-in Bleu endpoint for `Connect-IPPSSession`.
+
+ORCA signs in with `https://login.sovcloud-identity.fr/organizations` in Bleu. Use `-AzureADAuthorizationEndpointUri` to choose another authority, and `-ConnectionUri` to pass the Exchange Online PowerShell endpoint yourself (for example with an older ExchangeOnlineManagement module).
+
+You can also connect first with `Connect-ExchangeOnline -ExchangeEnvironmentName O365Bleu` and run `Get-ORCAReport -ExchangeEnvironmentName O365Bleu -NoConnect`.
+
+Links in the report to the Microsoft Defender portal and the Exchange admin center point to the commercial cloud.
+
 # Outputs
 
 We now support outputting to different formats (which can be useful for different purposes, such as tracking trending over time).
