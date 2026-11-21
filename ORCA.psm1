@@ -1553,9 +1553,9 @@ function CountORCAStat
 
     try {
         $Command = Get-Command Get-ORCAReport
-        $Channel = $Command.Source
-        if($Channel -eq "ORCA" -and $Command.Version -eq "0.0") { $Channel = "Dev" } else { $Channel = "Main" }
-        if($Channel -eq "ORCAPreview") { $Channel = "Preview"}
+        $Channel = "Main"
+        if($Command.Source -eq "ORCA" -and $Command.Version -eq "0.0") { $Channel = "Dev" }
+        if($Command.Source -eq "ORCAPreview") { $Channel = "Preview" }
 
         $TenantDomain = ($Domains | Where-Object {$_.InitialDomain -eq $True}).DomainName
         $mystream = [IO.MemoryStream]::new([byte[]][char[]]$TenantDomain)
