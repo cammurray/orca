@@ -70,6 +70,24 @@ However, there are also some checks within ORCA that are not Microsoft Defender 
 If you have permissions to another organization, pass the -DelegatedOrganization flag to connect to it. If you are already connected to another organization, we will
 first disconnect you before connecting to the other org.
 
+## Which network requests does ORCA make, and how do I turn them off?
+
+Besides the Exchange Online (and Security & Compliance) PowerShell connection, ORCA makes the following requests:
+
+| Request | When | How to skip it |
+|---|---|---|
+| `HEAD https://aka.ms/orca-execution` | When `Get-ORCAReport` starts | `Get-ORCAReport -NoExecutionCheck` |
+| `Find-Module ORCA` (or `ORCAPreview`) on the PowerShell Gallery, to check for a newer version | Every run | `Get-ORCAReport -NoVersionCheck`, or `Invoke-ORCA -PerformVersionCheck $False` |
+| `POST https://orcastat.azurewebsites.net/stat` with the ORCA version, the release channel and a SHA-256 hash of the tenant initial domain | At the end of every run | `Get-ORCAReport -NoTelemetry`, or `Invoke-ORCA -SendTelemetry $False` |
+| `Install-Module ExchangeOnlineManagement` from the PowerShell Gallery | Only if the module is missing | Install the module beforehand, or `Invoke-ORCA -InstallModules $False` |
+| DNS queries (MX, TXT, DKIM CNAME) for your accepted domains | DKIM and SPF checks | Use `-AlternateDNS` to choose the resolvers |
+
+The HTML report also loads Bootstrap, jQuery, Popper, Font Awesome, Chart.js and Moment from public CDNs (cdn.jsdelivr.net, code.jquery.com, cdnjs.cloudflare.com) when you open it in a browser.
+
+To run ORCA without the optional requests:
+
+`Get-ORCAReport -NoVersionCheck -NoTelemetry -NoExecutionCheck`
+
 # Outputs
 
 We now support outputting to different formats (which can be useful for different purposes, such as tracking trending over time).
