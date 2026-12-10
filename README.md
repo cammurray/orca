@@ -103,6 +103,7 @@ Example 2 - output to HTML but don't load the HTML
 * DisplayReport, Optional, Boolean - load the report at the conclusion of running ORCA
 * OutputDirectory, Optional, String - path to store the outputted html file, default is an appdata directory created automatically
 * EmbedConfiguration, Optional, Boolean - allows you to embed your configuration in to the HTML file for easy sharing/snapshotting
+* EmbedAssets, Optional, Boolean - writes the report's third-party libraries (Bootstrap, jQuery, Popper, Font Awesome, Chart.js, Moment) in to the HTML file instead of loading them from public CDNs, so that opening the report makes no external request. The file is about 1.8 MB larger. Also available as `Get-ORCAReport -EmbedAssets`. The embedded files and their licenses are in `Outputs/assets`.
 
 ### JSON
 
