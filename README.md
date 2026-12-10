@@ -70,6 +70,43 @@ However, there are also some checks within ORCA that are not Microsoft Defender 
 If you have permissions to another organization, pass the -DelegatedOrganization flag to connect to it. If you are already connected to another organization, we will
 first disconnect you before connecting to the other org.
 
+## Which network requests does ORCA make, and how do I turn them off?
+
+Besides the Exchange Online (and Security & Compliance) PowerShell connection, ORCA makes the following requests:
+
+| Request | When | How to skip it |
+|---|---|---|
+| `HEAD https://aka.ms/orca-execution` | When `Get-ORCAReport` starts | `Get-ORCAReport -NoExecutionCheck` |
+| `Find-Module ORCA` (or `ORCAPreview`) on the PowerShell Gallery, to check for a newer version | Every run | `Get-ORCAReport -NoVersionCheck`, or `Invoke-ORCA -PerformVersionCheck $False` |
+| `POST https://orcastat.azurewebsites.net/stat` with the ORCA version, the release channel and a SHA-256 hash of the tenant initial domain | At the end of every run | `Get-ORCAReport -NoTelemetry`, or `Invoke-ORCA -SendTelemetry $False` |
+| `Install-Module ExchangeOnlineManagement` from the PowerShell Gallery | Only if the module is missing | Install the module beforehand, or `Invoke-ORCA -InstallModules $False` |
+| DNS queries (MX, TXT, DKIM CNAME) for your accepted domains | DKIM and SPF checks | Use `-AlternateDNS` to choose the resolvers |
+
+The HTML report also loads Bootstrap, jQuery, Popper, Font Awesome, Chart.js and Moment from public CDNs (cdn.jsdelivr.net, code.jquery.com, cdnjs.cloudflare.com) when you open it in a browser.
+
+To run ORCA without the optional requests:
+
+`Get-ORCAReport -NoVersionCheck -NoTelemetry -NoExecutionCheck`
+
+## How do I run ORCA in Bleu (French sovereign cloud)?
+
+Use ExchangeOnlineManagement 3.11.1 or later, which knows the `O365Bleu` environment, then run:
+
+`Get-ORCAReport -ExchangeEnvironmentName O365Bleu`
+
+In this environment ORCA makes no request outside of the sovereign cloud by default:
+
+* no telemetry, no `aka.ms` request and no PowerShell Gallery version check (re-enable with `-NoTelemetry:$false`, `-NoExecutionCheck:$false` or `-NoVersionCheck:$false`);
+* a missing ExchangeOnlineManagement module is not installed from the PowerShell Gallery (`Invoke-ORCA -InstallModules $true` to allow it);
+* the HTML report embeds its third-party libraries (`-EmbedAssets:$false` to load them from CDNs instead);
+* Security & Compliance checks are skipped unless you pass its endpoint with `-SCCConnectionUri`, as there is no built-in Bleu endpoint for `Connect-IPPSSession`.
+
+ORCA signs in with `https://login.sovcloud-identity.fr/organizations` in Bleu. Use `-AzureADAuthorizationEndpointUri` to choose another authority, and `-ConnectionUri` to pass the Exchange Online PowerShell endpoint yourself (for example with an older ExchangeOnlineManagement module).
+
+You can also connect first with `Connect-ExchangeOnline -ExchangeEnvironmentName O365Bleu` and run `Get-ORCAReport -ExchangeEnvironmentName O365Bleu -NoConnect`.
+
+Links in the report to the Microsoft Defender portal and the Exchange admin center point to the commercial cloud.
+
 # Outputs
 
 We now support outputting to different formats (which can be useful for different purposes, such as tracking trending over time).
@@ -103,6 +140,7 @@ Example 2 - output to HTML but don't load the HTML
 * DisplayReport, Optional, Boolean - load the report at the conclusion of running ORCA
 * OutputDirectory, Optional, String - path to store the outputted html file, default is an appdata directory created automatically
 * EmbedConfiguration, Optional, Boolean - allows you to embed your configuration in to the HTML file for easy sharing/snapshotting
+* EmbedAssets, Optional, Boolean - writes the report's third-party libraries (Bootstrap, jQuery, Popper, Font Awesome, Chart.js, Moment) in to the HTML file instead of loading them from public CDNs, so that opening the report makes no external request. The file is about 1.8 MB larger. Also available as `Get-ORCAReport -EmbedAssets`. The embedded files and their licenses are in `Outputs/assets`.
 
 ### JSON
 

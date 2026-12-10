@@ -73,6 +73,68 @@ function Get-ORCADirectory
 
 }
 
+Function Test-ORCANoPublicCloudCalls
+{
+    <#
+
+        Returns true for environments where ORCA should not make any request outside of the cloud by default
+        (telemetry, aka.ms, PowerShell Gallery, CDN, commercial Security & Compliance endpoint).
+
+    #>
+    Param
+    (
+        [String]$ExchangeEnvironmentName
+    )
+
+    return @("O365Bleu") -contains $ExchangeEnvironmentName
+}
+
+Function Get-ORCAConnectionParams
+{
+    <#
+
+        Builds the parameters for Connect-ExchangeOnline (Service EXO) or Connect-IPPSSession (Service SCC)
+
+    #>
+    Param
+    (
+        [ValidateSet("EXO","SCC")][String]$Service,
+        [String]$ExchangeEnvironmentName,
+        [String]$ConnectionUri,
+        [String]$AzureADAuthorizationEndpointUri,
+        [String]$DelegatedOrganization
+    )
+
+    $Params = @{ WarningAction = "SilentlyContinue" }
+
+    # Connect-ExchangeOnline 3.11.1 authenticates O365Bleu against /common, which some sign-in flows reject (AADSTS90010)
+    if([string]::IsNullOrEmpty($AzureADAuthorizationEndpointUri) -and $ExchangeEnvironmentName -eq "O365Bleu")
+    {
+        $AzureADAuthorizationEndpointUri = "https://login.sovcloud-identity.fr/organizations"
+    }
+
+    if(![string]::IsNullOrEmpty($ConnectionUri))
+    {
+        $Params["ConnectionUri"] = $ConnectionUri
+    }
+    elseif($Service -eq "EXO")
+    {
+        $Params["ExchangeEnvironmentName"] = $ExchangeEnvironmentName
+    }
+
+    if(![string]::IsNullOrEmpty($AzureADAuthorizationEndpointUri))
+    {
+        $Params["AzureADAuthorizationEndpointUri"] = $AzureADAuthorizationEndpointUri
+    }
+
+    if(![string]::IsNullOrEmpty($DelegatedOrganization))
+    {
+        $Params["DelegatedOrganization"] = $DelegatedOrganization
+    }
+
+    return $Params
+}
+
 Function Invoke-ORCAConnections
 {
     Param
@@ -80,37 +142,41 @@ Function Invoke-ORCAConnections
         [String]$ExchangeEnvironmentName,
         [String]$DelegatedOrganization,
         [Boolean]$SCC,
-        [Boolean]$Install
+        [Boolean]$Install,
+        [String]$ConnectionUri,
+        [String]$AzureADAuthorizationEndpointUri,
+        [String]$SCCConnectionUri
     )
     <#
-    
+
     Check which module is loaded and then run the respective connection
-    
+
     #>
+
+    $EXOParams = Get-ORCAConnectionParams -Service EXO -ExchangeEnvironmentName $ExchangeEnvironmentName -ConnectionUri $ConnectionUri -AzureADAuthorizationEndpointUri $AzureADAuthorizationEndpointUri -DelegatedOrganization $DelegatedOrganization
+    $SCCParams = Get-ORCAConnectionParams -Service SCC -ExchangeEnvironmentName $ExchangeEnvironmentName -ConnectionUri $SCCConnectionUri -AzureADAuthorizationEndpointUri $AzureADAuthorizationEndpointUri -DelegatedOrganization $DelegatedOrganization
 
     If(Get-Command "Connect-ExchangeOnline" -ErrorAction:SilentlyContinue)
     {
+        # O365Bleu is known to ExchangeOnlineManagement from 3.11.1
+        if($ExchangeEnvironmentName -eq "O365Bleu" -and [string]::IsNullOrEmpty($ConnectionUri))
+        {
+            $EXOVersion = (Get-Command "Connect-ExchangeOnline").Version
+            if($null -ne $EXOVersion -and $EXOVersion -lt [Version]"3.11.1")
+            {
+                Throw "ExchangeEnvironmentName O365Bleu requires ExchangeOnlineManagement 3.11.1 or later (loaded: $EXOVersion). Update the module, or pass -ConnectionUri."
+            }
+        }
+
         Write-Host "$(Get-Date) Connecting to Exchange Online (Modern Module).."
 
-        if($DelegatedOrganization -eq $null)
-        {
-            Connect-ExchangeOnline -ExchangeEnvironmentName $ExchangeEnvironmentName -WarningAction:SilentlyContinue | Out-Null
-        } else 
-        {
-            Connect-ExchangeOnline -ExchangeEnvironmentName $ExchangeEnvironmentName -WarningAction:SilentlyContinue -DelegatedOrganization $DelegatedOrganization | Out-Null
-        }
+        Connect-ExchangeOnline @EXOParams | Out-Null
 
         if($SCC)
         {
             Write-Host "$(Get-Date) Connecting to SCC.."
 
-            if($DelegatedOrganization -eq $null)
-            {
-                Connect-IPPSSession -WarningAction:SilentlyContinue | Out-Null
-            } else 
-            {
-                Connect-IPPSSession -WarningAction:SilentlyContinue -DelegatedOrganization $DelegatedOrganization | Out-Null
-            }
+            Connect-IPPSSession @SCCParams | Out-Null
         }
 
     }
@@ -125,11 +191,11 @@ Function Invoke-ORCAConnections
                 Install-Module ExchangeOnlineManagement -ErrorAction:SilentlyContinue -Scope CurrentUser
 
                 # Then connect..
-                Connect-ExchangeOnline -ExchangeEnvironmentName $ExchangeEnvironmentName -WarningAction:SilentlyContinue  | Out-Null
+                Connect-ExchangeOnline @EXOParams | Out-Null
 
                 if($SCC)
                 {
-                    Connect-IPPSSession -WarningAction:SilentlyContinue | Out-Null
+                    Connect-IPPSSession @SCCParams | Out-Null
                 }
 
                 $Installed = $True
@@ -483,6 +549,7 @@ Class ORCAOutput
     [Boolean]   $Completed              =   $False
                 $VersionCheck           =   $null
                 $DefaultOutputDirectory
+                $AssetDirectory
                 $Result
 
     # Function overridden
@@ -585,6 +652,9 @@ Function Get-ORCAOutputs
 
                 # For default output directory
                 $Output.DefaultOutputDirectory = Get-ORCADirectory
+
+                # Third-party files that outputs can embed (e.g. HTML report assets)
+                $Output.AssetDirectory = "$PSScriptRoot\Outputs\assets"
 
                 # Provide versioncheck
                 $Output.VersionCheck = $VersionCheck
@@ -814,18 +884,45 @@ Function Get-ORCAReport
             Only use this param when connecting to organizations that you have access to.
 
         .PARAMETER  ExchangeEnvironmentName
-        This will generate MCCA report for Security & Compliance Center PowerShell in a Microsoft 365 DoD organization or Microsoft GCC High organization
-         O365USGovDoD
-           This will generate MCCA report for Security & Compliance Center PowerShell in a Microsoft 365 DoD organization.
-         O365USGovGCCHigh
-           This will generate MCCA report for Security & Compliance Center PowerShell in a Microsoft GCC High organization.
+            The Exchange Online environment to connect to. The value is passed to Connect-ExchangeOnline -ExchangeEnvironmentName.
+            Default is O365Default (Microsoft 365 commercial and GCC). Other accepted values:
+             O365USGovDoD      - Microsoft 365 DoD
+             O365USGovGCCHigh  - Microsoft 365 GCC High
+             O365GermanyCloud  - Microsoft Cloud Germany
+             O365China         - Microsoft 365 operated by 21Vianet
+             O365Bleu          - Bleu (French sovereign cloud). Requires ExchangeOnlineManagement 3.11.1 or later, unless
+                                 -ConnectionUri is used. In this environment ORCA makes no request outside of the sovereign
+                                 cloud by default: see -NoTelemetry, -NoExecutionCheck, -NoVersionCheck, -NoSCC and -EmbedAssets.
+                                 A missing ExchangeOnlineManagement module is not installed automatically.
+
+        .PARAMETER ConnectionUri
+            Exchange Online PowerShell endpoint passed to Connect-ExchangeOnline -ConnectionUri, for clouds that the installed
+            ExchangeOnlineManagement module does not know. When set, it is used instead of -ExchangeEnvironmentName for the
+            connection, while -ExchangeEnvironmentName still selects ORCA's defaults for that environment.
+
+        .PARAMETER AzureADAuthorizationEndpointUri
+            Microsoft Entra authorization endpoint passed to Connect-ExchangeOnline and Connect-IPPSSession. With
+            -ExchangeEnvironmentName O365Bleu it defaults to https://login.sovcloud-identity.fr/organizations.
+
+        .PARAMETER SCCConnectionUri
+            Security & Compliance PowerShell endpoint passed to Connect-IPPSSession -ConnectionUri. Required to run the
+            Security & Compliance checks with -ExchangeEnvironmentName O365Bleu, as the Bleu endpoint is not built in.
 
         .PARAMETER NoSurvey
             We need your input in to ORCA, but we appreciate that you may not have the time or desire to provide it. We've added this flag in here so that you
             can suppress survey prompts (please fill out the survey though!).
 
         .PARAMETER NoSCC
-            Disable SCC connection and checks.
+            Disable SCC connection and checks. On by default with -ExchangeEnvironmentName O365Bleu unless -SCCConnectionUri is set.
+
+        .PARAMETER NoTelemetry
+            Do not send the usage statistic at the end of the run. By default ORCA posts the ORCA version, the release
+            channel and a SHA-256 hash of the tenant initial domain to https://orcastat.azurewebsites.net/stat.
+            On by default with -ExchangeEnvironmentName O365Bleu; use -NoTelemetry:$false to send it anyway.
+
+        .PARAMETER NoExecutionCheck
+            Do not send the HEAD request to https://aka.ms/orca-execution that ORCA performs when Get-ORCAReport starts.
+            On by default with -ExchangeEnvironmentName O365Bleu; use -NoExecutionCheck:$false to send it anyway.
 
         .PARAMETER AssessmentLevel
             (Alpha) Level to assess at. By default this is Standard, but can be set to Strict. It is not recommended at this stage to adjust this as this
@@ -833,6 +930,11 @@ Function Get-ORCAReport
 
         .PARAMETER EmbedConfiguration
             Embed the configuration in to the HTML file, useful if you need to share your configuration with a partner, or another party.
+
+        .PARAMETER EmbedAssets
+            Write the third-party libraries used by the HTML report (Bootstrap, jQuery, Popper, Font Awesome, Chart.js, Moment) in to
+            the HTML file instead of loading them from public CDNs. The report is larger (about 1.8 MB more) but opening it makes no
+            external request. On by default with -ExchangeEnvironmentName O365Bleu; use -EmbedAssets:$false to load them from CDNs.
 
         .PARAMETER Collection
             Internal only.
@@ -843,6 +945,12 @@ Function Get-ORCAReport
         .EXAMPLE
             Get-ORCAReport -AlternateDNS @("10.20.30.40","40.20.30.10")
 
+        .EXAMPLE
+            Get-ORCAReport -ExchangeEnvironmentName O365Bleu
+
+            Connects to Exchange Online in Bleu and makes no request outside of it (no telemetry, no aka.ms request,
+            no PowerShell Gallery version check, no Security & Compliance connection, self-contained HTML report).
+
     
     #>
 
@@ -852,15 +960,34 @@ Function Get-ORCAReport
         [Switch]$NoSCC,
         [Switch]$NoVersionCheck,
         [Switch]$NoSurvey,
+        [Switch]$NoTelemetry,
+        [Switch]$NoExecutionCheck,
         [String[]]$AlternateDNS,
         [String]$DelegatedOrganization=$null,
         [ORCAConfigLevel]$AssessmentLevel=[ORCAConfigLevel]::Standard,
         [Switch]$EmbedConfiguration,
-        [string][validateset('O365Default', 'O365USGovDoD', 'O365USGovGCCHigh','O365GermanyCloud','O365China')] $ExchangeEnvironmentName = 'O365Default',
+        [Switch]$EmbedAssets,
+        [string][validateset('O365Default', 'O365USGovDoD', 'O365USGovGCCHigh','O365GermanyCloud','O365China','O365Bleu')] $ExchangeEnvironmentName = 'O365Default',
+        [String]$ConnectionUri,
+        [String]$AzureADAuthorizationEndpointUri,
+        [String]$SCCConnectionUri,
         $Collection
     )
 
-    try { $statusCode = wget https://aka.ms/orca-execution -Method head | % { $_.StatusCode } }catch {}
+    # Sovereign cloud: no request outside of the cloud unless explicitly re-enabled
+    if(Test-ORCANoPublicCloudCalls -ExchangeEnvironmentName $ExchangeEnvironmentName)
+    {
+        if(!$PSBoundParameters.ContainsKey("NoTelemetry")) { $NoTelemetry = $True }
+        if(!$PSBoundParameters.ContainsKey("NoExecutionCheck")) { $NoExecutionCheck = $True }
+        if(!$PSBoundParameters.ContainsKey("NoVersionCheck")) { $NoVersionCheck = $True }
+        if(!$PSBoundParameters.ContainsKey("EmbedAssets")) { $EmbedAssets = $True }
+        Write-Host "$(Get-Date) $($ExchangeEnvironmentName): telemetry, aka.ms execution request and version check are off unless re-enabled, HTML report assets are embedded"
+    }
+
+    if(!$NoExecutionCheck)
+    {
+        try { $statusCode = wget https://aka.ms/orca-execution -Method head | % { $_.StatusCode } }catch {}
+    }
 
     # Easy to use for quick ORCA report to HTML
     If($NoVersionCheck)
@@ -913,14 +1040,19 @@ Function Get-ORCAReport
         }
     }
 
-    $OutputOptions = @{}
+    $HTMLOptions = @{}
 
     if($EmbedConfiguration)
     {
-        $OutputOptions = @{HTML=@{EmbedConfiguration=$true}}
+        $HTMLOptions["EmbedConfiguration"] = $true
     }
 
-    $Result = Invoke-ORCA -Connect $Connect -SCC $SCC -PerformVersionCheck $PerformVersionCheck -AlternateDNS $AlternateDNS -Collection $Collection -ExchangeEnvironmentName $ExchangeEnvironmentName -Output @("HTML") -DelegatedOrganization $DelegatedOrganization -ShowSurvey $ShowSurvey -OutputOptions $OutputOptions
+    # Always explicit, so that Invoke-ORCA does not apply its own environment default
+    $HTMLOptions["EmbedAssets"] = [Boolean]$EmbedAssets
+
+    $OutputOptions = @{HTML=$HTMLOptions}
+
+    $Result = Invoke-ORCA -Connect $Connect -SCC $SCC -PerformVersionCheck $PerformVersionCheck -AlternateDNS $AlternateDNS -Collection $Collection -ExchangeEnvironmentName $ExchangeEnvironmentName -Output @("HTML") -DelegatedOrganization $DelegatedOrganization -ShowSurvey $ShowSurvey -OutputOptions $OutputOptions -SendTelemetry (!$NoTelemetry) -ConnectionUri $ConnectionUri -AzureADAuthorizationEndpointUri $AzureADAuthorizationEndpointUri -SCCConnectionUri $SCCConnectionUri
     Write-Host "$(Get-Date) Complete! Output is in $($Result.Result)"
 
     # Pre-requisite checks
@@ -1378,14 +1510,36 @@ Function Invoke-ORCA
             because your internal zone doesn't require to have the DKIM selector records published. In these instances use the AlternateDNS
             flag to use different resolvers (ones that will provide the external DNS records for your domains).
 
+        .PARAMETER SendTelemetry
+            Set to $False to skip the usage statistic sent at the end of the run (ORCA version, release channel and a
+            SHA-256 hash of the tenant initial domain, posted to https://orcastat.azurewebsites.net/stat). Defaults to $True.
+
         .PARAMETER InstallModules
-            Attempts to install missing modules (such as Exchange Online Management) in to the CurrentUser scope if they are missing. Defaults to $True
+            Attempts to install missing modules (such as Exchange Online Management) in to the CurrentUser scope if they are missing. Defaults to $True, or to $False with
+            ExchangeEnvironmentName O365Bleu so that nothing is downloaded from the PowerShell Gallery.
 
         .PARAMETER DelegatedOrganization
             Passes the DelegatedOrganization when connecting to Exchange Online. The DelegatedOrganization parameter specifies the customer organization 
             that you want to manage (for example, contosoelectronics.onmicrosoft.com). 
 
             Only use this param when connecting to organizations that you have access to.
+
+        .PARAMETER ExchangeEnvironmentName
+            The Exchange Online environment to connect to, passed to Connect-ExchangeOnline -ExchangeEnvironmentName.
+            Accepts the same values as Get-ORCAReport: O365Default (default), O365USGovDoD, O365USGovGCCHigh, O365GermanyCloud, O365China, O365Bleu.
+            With O365Bleu, the parameters PerformVersionCheck, SendTelemetry, InstallModules and SCC default to $False and the HTML output embeds
+            its assets (EmbedAssets) unless they are set explicitly, so that ORCA makes no request outside of the sovereign cloud.
+            SCC stays off in O365Bleu unless SCCConnectionUri is set, as the Bleu endpoint is not built in.
+
+        .PARAMETER ConnectionUri
+            Exchange Online PowerShell endpoint passed to Connect-ExchangeOnline -ConnectionUri instead of -ExchangeEnvironmentName.
+
+        .PARAMETER AzureADAuthorizationEndpointUri
+            Microsoft Entra authorization endpoint passed to Connect-ExchangeOnline and Connect-IPPSSession.
+            Defaults to https://login.sovcloud-identity.fr/organizations with O365Bleu.
+
+        .PARAMETER SCCConnectionUri
+            Security & Compliance PowerShell endpoint passed to Connect-IPPSSession -ConnectionUri.
 
         .PARAMETER AssessmentLevel
             (Alpha) Level to assess at. By default this is Standard, but can be set to Strict. It is not recommended at this stage to adjust this as this
@@ -1415,15 +1569,43 @@ Function Invoke-ORCA
         [Boolean]$PerformVersionCheck=$True,
         [Boolean]$InstallModules=$True,
         [Boolean]$ShowSurvey=$True,
+        [Boolean]$SendTelemetry=$True,
         [Boolean]$SCC=$True,
         [String[]]$AlternateDNS,
         [String]$DelegatedOrganization=$null,
-        [string][validateset('O365Default', 'O365USGovDoD', 'O365USGovGCCHigh')] $ExchangeEnvironmentName="O365Default",
+        [string][validateset('O365Default', 'O365USGovDoD', 'O365USGovGCCHigh','O365GermanyCloud','O365China','O365Bleu')] $ExchangeEnvironmentName="O365Default",
+        [String]$ConnectionUri,
+        [String]$AzureADAuthorizationEndpointUri,
+        [String]$SCCConnectionUri,
         [ORCAConfigLevel]$AssessmentLevel=[ORCAConfigLevel]::Standard,
         $Output,
         $OutputOptions,
         $Collection
     )
+
+    # Sovereign cloud: no request outside of the cloud unless explicitly re-enabled
+    if(Test-ORCANoPublicCloudCalls -ExchangeEnvironmentName $ExchangeEnvironmentName)
+    {
+        if(!$PSBoundParameters.ContainsKey("PerformVersionCheck")) { $PerformVersionCheck = $False }
+        if(!$PSBoundParameters.ContainsKey("SendTelemetry")) { $SendTelemetry = $False }
+        # Missing modules are not installed from the PowerShell Gallery unless asked for
+        if(!$PSBoundParameters.ContainsKey("InstallModules")) { $InstallModules = $False }
+
+        # Connect-IPPSSession has no built-in endpoint for this environment: never fall back to the commercial one
+        if($SCC -and [string]::IsNullOrEmpty($SCCConnectionUri))
+        {
+            $SCC = $False
+            Write-Host "$(Get-Date) $($ExchangeEnvironmentName): no Security & Compliance endpoint provided (-SCCConnectionUri), SCC related checks are bypassed"
+        }
+
+        # Self-contained HTML report unless EmbedAssets is set explicitly
+        if($Output -contains "HTML")
+        {
+            if($null -eq $OutputOptions) { $OutputOptions = @{} } else { $OutputOptions = $OutputOptions.Clone() }
+            if($null -eq $OutputOptions["HTML"]) { $OutputOptions["HTML"] = @{} } else { $OutputOptions["HTML"] = $OutputOptions["HTML"].Clone() }
+            if(!$OutputOptions["HTML"].ContainsKey("EmbedAssets")) { $OutputOptions["HTML"]["EmbedAssets"] = $True }
+        }
+    }
 
     # Version check
     $VersionCheck = Invoke-ORCAVersionCheck -GalleryCheck $PerformVersionCheck
@@ -1437,7 +1619,7 @@ Function Invoke-ORCA
 
     If($Connect)
     {
-        Invoke-ORCAConnections  -ExchangeEnvironmentName $ExchangeEnvironmentName -Install $InstallModules -DelegatedOrganization $DelegatedOrganization -SCC $SCC
+        Invoke-ORCAConnections  -ExchangeEnvironmentName $ExchangeEnvironmentName -Install $InstallModules -DelegatedOrganization $DelegatedOrganization -SCC $SCC -ConnectionUri $ConnectionUri -AzureADAuthorizationEndpointUri $AzureADAuthorizationEndpointUri -SCCConnectionUri $SCCConnectionUri
     }
 
     # Build a param object which can be used to pass params to the underlying classes
@@ -1518,7 +1700,10 @@ Function Invoke-ORCA
 
     }
 
-    CountORCAStat -Domains $Collection["AcceptedDomains"] -Version $VersionCheck.Version.ToString()
+    if($SendTelemetry)
+    {
+        CountORCAStat -Domains $Collection["AcceptedDomains"] -Version $VersionCheck.Version.ToString()
+    }
 
     Return $OutputResults
 
@@ -1533,9 +1718,9 @@ function CountORCAStat
 
     try {
         $Command = Get-Command Get-ORCAReport
-        $Channel = $Command.Source
-        if($Channel -eq "ORCA" -and $Command.Version -eq "0.0") { $Channel = "Dev" } else { $Channel = "Main" }
-        if($Channel -eq "ORCAPreview") { $Channel = "Preview"}
+        $Channel = "Main"
+        if($Command.Source -eq "ORCA" -and $Command.Version -eq "0.0") { $Channel = "Dev" }
+        if($Command.Source -eq "ORCAPreview") { $Channel = "Preview" }
 
         $TenantDomain = ($Domains | Where-Object {$_.InitialDomain -eq $True}).DomainName
         $mystream = [IO.MemoryStream]::new([byte[]][char[]]$TenantDomain)
@@ -1599,7 +1784,7 @@ function Invoke-ORCAVersionCheck
             $Updated = $False
             If($Terminate)
             {
-                Throw "ORCA is out of date. Your version is $ORCAVersion and the published version is $PSGalleryVersion. Run Update-Module ORCA or run with -NoUpdate."
+                Throw "ORCA is out of date. Your version is $ORCAVersion and the published version is $PSGalleryVersion. Run Update-Module ORCA or run with -NoVersionCheck."
             }
             else {
                 Write-Host "$(Get-Date) ORCA is out of date. Your version: $($ORCAVersion) published version is $($PSGalleryVersion)"

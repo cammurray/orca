@@ -62,7 +62,7 @@ class ORCA108 : ORCACheck
                 try
                 {
                     
-                    If($AcceptedDomain.Name -notlike "*.onmicrosoft.com") 
+                    If($AcceptedDomain.Name -notlike "*.onmicrosoft.com" -and $AcceptedDomain.InitialDomain -ne $True) 
                 { 
                     $mailbox = Resolve-DnsName -Name $($AcceptedDomain.Name) -Type MX -ErrorAction:Stop
                     if($null -ne $mailbox -and $mailbox.Count -gt 0)
