@@ -827,6 +827,13 @@ Function Get-ORCAReport
         .PARAMETER NoSCC
             Disable SCC connection and checks.
 
+        .PARAMETER NoTelemetry
+            Do not send the usage statistic at the end of the run. By default ORCA posts the ORCA version, the release
+            channel and a SHA-256 hash of the tenant initial domain to https://orcastat.azurewebsites.net/stat.
+
+        .PARAMETER NoExecutionCheck
+            Do not send the HEAD request to https://aka.ms/orca-execution that ORCA performs when Get-ORCAReport starts.
+
         .PARAMETER AssessmentLevel
             (Alpha) Level to assess at. By default this is Standard, but can be set to Strict. It is not recommended at this stage to adjust this as this
             is still being developed.
@@ -852,6 +859,8 @@ Function Get-ORCAReport
         [Switch]$NoSCC,
         [Switch]$NoVersionCheck,
         [Switch]$NoSurvey,
+        [Switch]$NoTelemetry,
+        [Switch]$NoExecutionCheck,
         [String[]]$AlternateDNS,
         [String]$DelegatedOrganization=$null,
         [ORCAConfigLevel]$AssessmentLevel=[ORCAConfigLevel]::Standard,
@@ -860,7 +869,10 @@ Function Get-ORCAReport
         $Collection
     )
 
-    try { $statusCode = wget https://aka.ms/orca-execution -Method head | % { $_.StatusCode } }catch {}
+    if(!$NoExecutionCheck)
+    {
+        try { $statusCode = wget https://aka.ms/orca-execution -Method head | % { $_.StatusCode } }catch {}
+    }
 
     # Easy to use for quick ORCA report to HTML
     If($NoVersionCheck)
@@ -920,7 +932,7 @@ Function Get-ORCAReport
         $OutputOptions = @{HTML=@{EmbedConfiguration=$true}}
     }
 
-    $Result = Invoke-ORCA -Connect $Connect -SCC $SCC -PerformVersionCheck $PerformVersionCheck -AlternateDNS $AlternateDNS -Collection $Collection -ExchangeEnvironmentName $ExchangeEnvironmentName -Output @("HTML") -DelegatedOrganization $DelegatedOrganization -ShowSurvey $ShowSurvey -OutputOptions $OutputOptions
+    $Result = Invoke-ORCA -Connect $Connect -SCC $SCC -PerformVersionCheck $PerformVersionCheck -AlternateDNS $AlternateDNS -Collection $Collection -ExchangeEnvironmentName $ExchangeEnvironmentName -Output @("HTML") -DelegatedOrganization $DelegatedOrganization -ShowSurvey $ShowSurvey -OutputOptions $OutputOptions -SendTelemetry (!$NoTelemetry)
     Write-Host "$(Get-Date) Complete! Output is in $($Result.Result)"
 
     # Pre-requisite checks
@@ -1378,6 +1390,10 @@ Function Invoke-ORCA
             because your internal zone doesn't require to have the DKIM selector records published. In these instances use the AlternateDNS
             flag to use different resolvers (ones that will provide the external DNS records for your domains).
 
+        .PARAMETER SendTelemetry
+            Set to $False to skip the usage statistic sent at the end of the run (ORCA version, release channel and a
+            SHA-256 hash of the tenant initial domain, posted to https://orcastat.azurewebsites.net/stat). Defaults to $True.
+
         .PARAMETER InstallModules
             Attempts to install missing modules (such as Exchange Online Management) in to the CurrentUser scope if they are missing. Defaults to $True
 
@@ -1415,6 +1431,7 @@ Function Invoke-ORCA
         [Boolean]$PerformVersionCheck=$True,
         [Boolean]$InstallModules=$True,
         [Boolean]$ShowSurvey=$True,
+        [Boolean]$SendTelemetry=$True,
         [Boolean]$SCC=$True,
         [String[]]$AlternateDNS,
         [String]$DelegatedOrganization=$null,
@@ -1518,7 +1535,10 @@ Function Invoke-ORCA
 
     }
 
-    CountORCAStat -Domains $Collection["AcceptedDomains"] -Version $VersionCheck.Version.ToString()
+    if($SendTelemetry)
+    {
+        CountORCAStat -Domains $Collection["AcceptedDomains"] -Version $VersionCheck.Version.ToString()
+    }
 
     Return $OutputResults
 
@@ -1533,9 +1553,9 @@ function CountORCAStat
 
     try {
         $Command = Get-Command Get-ORCAReport
-        $Channel = $Command.Source
-        if($Channel -eq "ORCA" -and $Command.Version -eq "0.0") { $Channel = "Dev" } else { $Channel = "Main" }
-        if($Channel -eq "ORCAPreview") { $Channel = "Preview"}
+        $Channel = "Main"
+        if($Command.Source -eq "ORCA" -and $Command.Version -eq "0.0") { $Channel = "Dev" }
+        if($Command.Source -eq "ORCAPreview") { $Channel = "Preview" }
 
         $TenantDomain = ($Domains | Where-Object {$_.InitialDomain -eq $True}).DomainName
         $mystream = [IO.MemoryStream]::new([byte[]][char[]]$TenantDomain)
