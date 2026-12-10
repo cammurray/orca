@@ -97,6 +97,7 @@ Use ExchangeOnlineManagement 3.11.1 or later, which knows the `O365Bleu` environ
 In this environment ORCA makes no request outside of the sovereign cloud by default:
 
 * no telemetry, no `aka.ms` request and no PowerShell Gallery version check (re-enable with `-NoTelemetry:$false`, `-NoExecutionCheck:$false` or `-NoVersionCheck:$false`);
+* a missing ExchangeOnlineManagement module is not installed from the PowerShell Gallery (`Invoke-ORCA -InstallModules $true` to allow it);
 * the HTML report embeds its third-party libraries (`-EmbedAssets:$false` to load them from CDNs instead);
 * Security & Compliance checks are skipped unless you pass its endpoint with `-SCCConnectionUri`, as there is no built-in Bleu endpoint for `Connect-IPPSSession`.
 

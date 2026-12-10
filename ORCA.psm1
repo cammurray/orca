@@ -893,6 +893,7 @@ Function Get-ORCAReport
              O365Bleu          - Bleu (French sovereign cloud). Requires ExchangeOnlineManagement 3.11.1 or later, unless
                                  -ConnectionUri is used. In this environment ORCA makes no request outside of the sovereign
                                  cloud by default: see -NoTelemetry, -NoExecutionCheck, -NoVersionCheck, -NoSCC and -EmbedAssets.
+                                 A missing ExchangeOnlineManagement module is not installed automatically.
 
         .PARAMETER ConnectionUri
             Exchange Online PowerShell endpoint passed to Connect-ExchangeOnline -ConnectionUri, for clouds that the installed
@@ -1514,7 +1515,8 @@ Function Invoke-ORCA
             SHA-256 hash of the tenant initial domain, posted to https://orcastat.azurewebsites.net/stat). Defaults to $True.
 
         .PARAMETER InstallModules
-            Attempts to install missing modules (such as Exchange Online Management) in to the CurrentUser scope if they are missing. Defaults to $True
+            Attempts to install missing modules (such as Exchange Online Management) in to the CurrentUser scope if they are missing. Defaults to $True, or to $False with
+            ExchangeEnvironmentName O365Bleu so that nothing is downloaded from the PowerShell Gallery.
 
         .PARAMETER DelegatedOrganization
             Passes the DelegatedOrganization when connecting to Exchange Online. The DelegatedOrganization parameter specifies the customer organization 
@@ -1525,7 +1527,7 @@ Function Invoke-ORCA
         .PARAMETER ExchangeEnvironmentName
             The Exchange Online environment to connect to, passed to Connect-ExchangeOnline -ExchangeEnvironmentName.
             Accepts the same values as Get-ORCAReport: O365Default (default), O365USGovDoD, O365USGovGCCHigh, O365GermanyCloud, O365China, O365Bleu.
-            With O365Bleu, the parameters PerformVersionCheck, SendTelemetry and SCC default to $False and the HTML output embeds
+            With O365Bleu, the parameters PerformVersionCheck, SendTelemetry, InstallModules and SCC default to $False and the HTML output embeds
             its assets (EmbedAssets) unless they are set explicitly, so that ORCA makes no request outside of the sovereign cloud.
             SCC stays off in O365Bleu unless SCCConnectionUri is set, as the Bleu endpoint is not built in.
 
@@ -1586,6 +1588,8 @@ Function Invoke-ORCA
     {
         if(!$PSBoundParameters.ContainsKey("PerformVersionCheck")) { $PerformVersionCheck = $False }
         if(!$PSBoundParameters.ContainsKey("SendTelemetry")) { $SendTelemetry = $False }
+        # Missing modules are not installed from the PowerShell Gallery unless asked for
+        if(!$PSBoundParameters.ContainsKey("InstallModules")) { $InstallModules = $False }
 
         # Connect-IPPSSession has no built-in endpoint for this environment: never fall back to the commercial one
         if($SCC -and [string]::IsNullOrEmpty($SCCConnectionUri))
