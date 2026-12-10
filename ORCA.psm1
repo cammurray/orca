@@ -483,6 +483,7 @@ Class ORCAOutput
     [Boolean]   $Completed              =   $False
                 $VersionCheck           =   $null
                 $DefaultOutputDirectory
+                $AssetDirectory
                 $Result
 
     # Function overridden
@@ -585,6 +586,9 @@ Function Get-ORCAOutputs
 
                 # For default output directory
                 $Output.DefaultOutputDirectory = Get-ORCADirectory
+
+                # Third-party files that outputs can embed (e.g. HTML report assets)
+                $Output.AssetDirectory = "$PSScriptRoot\Outputs\assets"
 
                 # Provide versioncheck
                 $Output.VersionCheck = $VersionCheck
@@ -842,6 +846,11 @@ Function Get-ORCAReport
         .PARAMETER EmbedConfiguration
             Embed the configuration in to the HTML file, useful if you need to share your configuration with a partner, or another party.
 
+        .PARAMETER EmbedAssets
+            Write the third-party libraries used by the HTML report (Bootstrap, jQuery, Popper, Font Awesome, Chart.js, Moment) in to
+            the HTML file instead of loading them from public CDNs. The report is larger (about 1.8 MB more) but opening it makes no
+            external request.
+
         .PARAMETER Collection
             Internal only.
 
@@ -866,6 +875,7 @@ Function Get-ORCAReport
         [String]$DelegatedOrganization=$null,
         [ORCAConfigLevel]$AssessmentLevel=[ORCAConfigLevel]::Standard,
         [Switch]$EmbedConfiguration,
+        [Switch]$EmbedAssets,
         [string][validateset('O365Default', 'O365USGovDoD', 'O365USGovGCCHigh','O365GermanyCloud','O365China')] $ExchangeEnvironmentName = 'O365Default',
         $Collection
     )
@@ -926,11 +936,23 @@ Function Get-ORCAReport
         }
     }
 
-    $OutputOptions = @{}
+    $HTMLOptions = @{}
 
     if($EmbedConfiguration)
     {
-        $OutputOptions = @{HTML=@{EmbedConfiguration=$true}}
+        $HTMLOptions["EmbedConfiguration"] = $true
+    }
+
+    if($EmbedAssets)
+    {
+        $HTMLOptions["EmbedAssets"] = $true
+    }
+
+    $OutputOptions = @{}
+
+    if($HTMLOptions.Count -gt 0)
+    {
+        $OutputOptions = @{HTML=$HTMLOptions}
     }
 
     $Result = Invoke-ORCA -Connect $Connect -SCC $SCC -PerformVersionCheck $PerformVersionCheck -AlternateDNS $AlternateDNS -Collection $Collection -ExchangeEnvironmentName $ExchangeEnvironmentName -Output @("HTML") -DelegatedOrganization $DelegatedOrganization -ShowSurvey $ShowSurvey -OutputOptions $OutputOptions -SendTelemetry (!$NoTelemetry)

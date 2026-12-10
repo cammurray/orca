@@ -6,6 +6,7 @@ class html : ORCAOutput
     $OutputDirectory=$null
     $DisplayReport=$True
     $EmbedConfiguration=$false
+    $EmbedAssets=$false
 
     html()
     {
@@ -102,6 +103,31 @@ class html : ORCAOutput
     # Get historic report info
     $HistoricData = $this.GetHistoricData($MetaObject,$Tenant)
 
+    # Third-party assets (Bootstrap, jQuery, Popper, Font Awesome, Chart.js, Moment).
+    # By default they are loaded from public CDNs, pinned and with SRI. With EmbedAssets they are
+    # written in to the report so that opening it makes no external request.
+    if($this.EmbedAssets -eq $true)
+    {
+        $HeadAssets = $this.GetEmbeddedAssets()
+    }
+    else
+    {
+        $HeadAssets = "
+        <script src='https://cdn.jsdelivr.net/npm/@popperjs/core@2.11.7/dist/umd/popper.min.js' integrity='sha384-zYPOMqeu1DAVkHiLqWBUTcbYfZ8osu1Nd6Z89ify25QV9guujx43ITvfi12/QExE' crossorigin='anonymous'></script>
+
+        <link href='https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/css/bootstrap.min.css' rel='stylesheet' integrity='sha384-KK94CHFLLe+nY2dmCWGMq91rCGa5gtU4mk92HdvYe+M/SXH301p5ILy+dN9+nJOZ' crossorigin='anonymous'>
+        <script src='https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/js/bootstrap.bundle.min.js' integrity='sha384-ENjdO4Dr2bkBIFxQpeoTz1HIcje39Wm4jDKdf19U8gI4ddQ3GYNS7NTKfAdVQSZe' crossorigin='anonymous'></script>
+
+        <script src='https://code.jquery.com/jquery-3.3.1.slim.min.js' integrity='sha384-q8i/X+965DzO0rT7abK41JStQIAqVgRVzpbzo5smXKp4YfRvH+8abtTE1Pi6jizo' crossorigin='anonymous'></script>
+        
+        <link rel='stylesheet' href='https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.11.2/css/all.min.css' integrity='sha384-KA6wR/X5RY4zFAHpv/CnoG2UW1uogYfdnP67Uv7eULvTveboZJg0qUpmJZb5VqzN' crossorigin='anonymous'>
+        <script src='https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.11.2/js/all.js' integrity='sha384-HLQE0seKUbwMhISlWaz8332Qg5JRRxy6HkzymHFYT4d3SCEU4+sV9ec+uhEQKPCS' crossorigin='anonymous'></script>
+
+        <script src='https://cdn.jsdelivr.net/npm/chart.js@4.6.1/dist/chart.umd.min.js' integrity='sha384-Emf5ZVIUiarAdhkgtqK+5/Z5qIvM6QoVrS+qAVtfyZVuD5lIHrac0me485+Antp0' crossorigin='anonymous'></script>
+        <script src='https://cdn.jsdelivr.net/npm/moment@2.27.0/min/moment.min.js' integrity='sha384-2B/wBCdjAUU/YBoPNyeMGxfXWhtxcQaDnAg02ilzQ6Y2Zqq9XalRKILiKDNj75ow' crossorigin='anonymous'></script>
+        <script src='https://cdn.jsdelivr.net/npm/chartjs-adapter-moment@0.1.1/dist/chartjs-adapter-moment.min.js' integrity='sha384-6UnKNJH54wbUPT5gmb/LwfUhVC1HOY0rhT8pzkd8HckDGBPuCw6dc4NhIgEf5Tjo' crossorigin='anonymous'></script>"
+    }
+
     # Output start
     $output += "<!doctype html>
     <html lang='en'>
@@ -110,19 +136,7 @@ class html : ORCAOutput
         <meta charset='utf-8'>
         <meta name='viewport' content='width=device-width, initial-scale=1, shrink-to-fit=no'>
 
-        <script src='https://cdn.jsdelivr.net/npm/@popperjs/core@2.11.7/dist/umd/popper.min.js' integrity='sha384-zYPOMqeu1DAVkHiLqWBUTcbYfZ8osu1Nd6Z89ify25QV9guujx43ITvfi12/QExE' crossorigin='anonymous'></script>
-
-        <link href='https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/css/bootstrap.min.css' rel='stylesheet' integrity='sha384-KK94CHFLLe+nY2dmCWGMq91rCGa5gtU4mk92HdvYe+M/SXH301p5ILy+dN9+nJOZ' crossorigin='anonymous'>
-        <script src='https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha3/dist/js/bootstrap.bundle.min.js' integrity='sha384-ENjdO4Dr2bkBIFxQpeoTz1HIcje39Wm4jDKdf19U8gI4ddQ3GYNS7NTKfAdVQSZe' crossorigin='anonymous'></script>
-
-        <script src='https://code.jquery.com/jquery-3.3.1.slim.min.js' integrity='sha384-q8i/X+965DzO0rT7abK41JStQIAqVgRVzpbzo5smXKp4YfRvH+8abtTE1Pi6jizo' crossorigin='anonymous'></script>
-        
-        <link rel='stylesheet' href='https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.11.2/css/all.min.css' crossorigin='anonymous'>
-        <script src='https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.11.2/js/all.js'></script>
-
-        <script src='https://cdn.jsdelivr.net/npm/chart.js'></script>
-        <script src='https://cdn.jsdelivr.net/npm/moment@2.27.0'></script>
-        <script src='https://cdn.jsdelivr.net/npm/chartjs-adapter-moment@0.1.1'></script>
+        $($HeadAssets)
         
         <style>
         .table-borderless td,
@@ -1074,6 +1088,49 @@ $Output +=        "<div class='col d-flex justify-content-center text-center'>
         $this.Completed = $True
         $this.Result = $OutputFile
 
+    }
+
+    [string]GetEmbeddedAssets()
+    {
+        # Same libraries and versions as the CDN links, shipped in Outputs\assets (licenses in Outputs\assets\licenses)
+        $Assets = @(
+            @{File='popper.min.js';Type='script'},
+            @{File='bootstrap.min.css';Type='style'},
+            @{File='bootstrap.bundle.min.js';Type='script'},
+            @{File='jquery-3.3.1.slim.min.js';Type='script'},
+            @{File='fontawesome-all.min.js';Type='script'},
+            @{File='chart.umd.min.js';Type='script'},
+            @{File='moment.min.js';Type='script'},
+            @{File='chartjs-adapter-moment.min.js';Type='script'}
+        )
+
+        $Result = ""
+
+        ForEach($Asset in $Assets)
+        {
+            $Path = "$($this.AssetDirectory)\$($Asset.File)"
+
+            if(!(Test-Path $Path))
+            {
+                Throw "Cannot embed HTML report assets: $($Asset.File) was not found in $($this.AssetDirectory)"
+            }
+
+            $Content = Get-Content -Path $Path -Raw -Encoding UTF8
+
+            # Remove source map references so that opening developer tools does not request .map files
+            $Content = $Content -replace '(//|/\*)# sourceMappingURL=[^\r\n]*',''
+
+            if($Asset.Type -eq 'style')
+            {
+                $Result += "<style>`n$($Content -replace '</style','<\/style')`n</style>`n"
+            }
+            else
+            {
+                $Result += "<script>`n$($Content -replace '</script','<\/script')`n</script>`n"
+            }
+        }
+
+        return $Result
     }
 
     [string]GetOutputDir()
